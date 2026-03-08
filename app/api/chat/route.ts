@@ -1,25 +1,24 @@
-import OpenAI from 'openai';
-import { NextResponse } from 'next/server';
-import { OpenAIStream, StreamingTextResponse } from 'ai'
+import { convertToModelMessages, streamText, UIMessage } from 'ai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
+// Allow streaming responses up to 30 seconds
+export const maxDuration = 30;
+
+export const lmstudio = createOpenAICompatible({
+  name: 'lmstudio',
+  baseURL: 'http://localhost:1234/v1',
 });
 
+const model = lmstudio('gpt-oss-20b');
+
 export async function POST(req: Request) {
-  const { messages } = await req.json();
+  const { messages }: { messages: UIMessage[] } = await req.json();
 
-  try {
-    const response = await openai.chat.completions.create({
-      model: 'gpt-3.5-turbo',
-      stream: true,
-      messages,
-    });
+  const result = streamText({
+    model: model,
+    system: 'You are a helpful assistant.',
+    messages: await convertToModelMessages(messages),
+  });
 
-    const stream = OpenAIStream(response)
-    return new StreamingTextResponse(stream);
-  } catch (error) {
-    console.error('Error:', error);
-    return NextResponse.json({ error: 'An error occurred during your request.' }, { status: 500 });
-  }
+  return result.toUIMessageStreamResponse();
 }
